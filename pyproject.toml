@@ -1,6 +1,6 @@
 [project]
 name = "solis-local-ha"
-version = "0.4.0"
+version = "0.5.0"
 description = "Fully-local Solis datalogger readout for Home Assistant (HACS)"
 requires-python = ">=3.12"
 dependencies = [
