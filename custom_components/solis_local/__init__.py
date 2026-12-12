@@ -7,6 +7,7 @@ works with no internet. Set up via the UI config flow.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import voluptuous as vol
@@ -21,6 +22,7 @@ from .const import (
     SERVICE_FORCE_REFRESH,
 )
 from .coordinator import SolisCoordinator
+from .meter_coordinator import MeterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +49,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config,
     )
     await coordinator.start()
+    coordinator.meter = MeterCoordinator(hass, entry, coordinator)
+    coordinator.meter_task = entry.async_create_background_task(
+        hass, coordinator.meter.run(), "Solis local meter reader"
+    )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
     # Rebuild the coordinator whenever options are saved (new IP, cadence, ...)
@@ -81,5 +87,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     coordinator = hass.data[DOMAIN].pop(entry.entry_id)
+    coordinator.meter_task.cancel()
+    await asyncio.gather(coordinator.meter_task, return_exceptions=True)
     await coordinator.close()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

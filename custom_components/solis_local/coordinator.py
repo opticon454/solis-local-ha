@@ -102,6 +102,8 @@ class SolisCoordinator(DataUpdateCoordinator[InverterSnapshot | None]):
         )
         self._host = host
         self._datalogger_password = datalogger_password
+        self.request_slot = asyncio.Lock()
+        self._last_request = 0.0
         self._config = config
         self._lan_session: aiohttp.ClientSession | None = None
 
@@ -110,6 +112,11 @@ class SolisCoordinator(DataUpdateCoordinator[InverterSnapshot | None]):
         if self.data is not None and self.data.serial_no:
             return self.data.serial_no
         return "unknown"
+
+    async def wait_for_slot(self) -> None:
+        """Space the two local readers across a single per-entry request budget."""
+        await asyncio.sleep(max(0.0, self._last_request + 0.505 - time.monotonic()))
+        self._last_request = time.monotonic()
 
     async def start(self) -> None:
         self._lan_session = aiohttp.ClientSession(
@@ -142,9 +149,11 @@ class SolisCoordinator(DataUpdateCoordinator[InverterSnapshot | None]):
         down_attempts = 0
         while True:
             try:
-                raw = await read_inverter_cgi(
-                    self._lan_session, self._host, self._datalogger_password
-                )
+                async with self.request_slot:
+                    await self.wait_for_slot()
+                    raw = await read_inverter_cgi(
+                        self._lan_session, self._host, self._datalogger_password
+                    )
                 saw_server = True
                 down_attempts = 0
                 snapshot = parse_inverter_cgi(raw, read_at=datetime.now().astimezone())
@@ -163,7 +172,7 @@ class SolisCoordinator(DataUpdateCoordinator[InverterSnapshot | None]):
                     )
                     if _readout_complete(best):
                         return finalize_readout(best), True
-            except aiohttp.ClientError:
+            except (aiohttp.ClientError, TimeoutError):
                 if best is not None:
                     # Mid-window blip: keep what we have.
                     return finalize_readout(best), True
