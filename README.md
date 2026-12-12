@@ -12,6 +12,13 @@ built-in status page (`http://<datalogger-ip>/inverter.cgi`) over your LAN.
 | 🌙 | understands night mode (the datalogger is powered by the inverter) |
 | ⚡ | feeds the Energy dashboard "Solar production" directly |
 
+## Local grid meter on the S4-WIFI-ST
+
+This fork reads the S4's local serial log using HTTP GET and validates Modbus checksums. A compatible grid-tied inverter with a grid-side meter provides signed grid power (positive on export), separate import and export power and lifetime energy, and per-phase readings. The integration shares a two-request-per-second budget with the solar status reader and looks for the next five-minute meter cycle after the first capture.
+
+House power assumes this inverter is the only generator and there is no independent battery flow. Estimated house energy accumulates the area between consecutive valid house-power readings. It starts at installation, survives a Home Assistant restart and skips missing intervals longer than seven minutes. The meter's own lifetime kWh counters are the preferred Energy dashboard sources. If the logger sleeps, live grid readings become unavailable. Availability with the Internet disconnected depends on the logger firmware.
+
+
 ## Installation (HACS)
 
 1. HACS → **⋮ (three dots)** → **Custom repositories**

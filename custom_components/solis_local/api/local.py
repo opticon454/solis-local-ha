@@ -84,10 +84,11 @@ async def read_inverter_cgi(
     host: str,
     password: str,
     timeout_s: float = 5.0,
+    *, path: str = CGI_PATH,
 ) -> str:
     """Fetch the raw /inverter.cgi body. Raises aiohttp errors on failure."""
-    url = f"http://{host}{CGI_PATH}"
+    url = f"http://{host}{path}"
     timeout = aiohttp.ClientTimeout(total=timeout_s)
-    async with session.get(url, headers=_headers(password), timeout=timeout) as resp:
+    async with session.get(url, headers=_headers(password), timeout=timeout, allow_redirects=False) as resp:
         resp.raise_for_status()
-        return await resp.text()
+        return await resp.text(errors="replace")
