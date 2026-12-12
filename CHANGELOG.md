@@ -1,5 +1,9 @@
 # Changelog
 
+## 20261212-1245
+
+- Retained validated meter readings with their sample times, kept energy across gaps and decoded intact replies with clipped log labels.
+
 ## 20261212-1235
 
 - Fixed registration and explicit refresh of serial-log sensors on Home Assistant startup.
