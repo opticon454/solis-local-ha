@@ -164,6 +164,11 @@ class MeterSensor(CoordinatorEntity, SensorEntity):
         return self.coordinator.last_update_success and self.native_value is not None
 
     @property
+    def extra_state_attributes(self):
+        stamp = self.coordinator.sample_times.get(self.entity_description.key)
+        return {"sample_time": stamp.isoformat()} if stamp else {}
+
+    @property
     def native_value(self):
         return (self.coordinator.data or {}).get(self.entity_description.key)
 

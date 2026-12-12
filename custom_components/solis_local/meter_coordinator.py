@@ -28,7 +28,9 @@ class MeterCoordinator(DataUpdateCoordinator):
         self.house_energy = 0.0
         self.previous_load = None
         self.last_energy = {}
-        self.last_sample = None
+        self.sample_times = {}
+        self.live_values = {}
+        self.expiry = None
 
     async def _async_update_data(self):
         """Return the latest serial sample when HA explicitly refreshes an entity."""
@@ -38,9 +40,31 @@ class MeterCoordinator(DataUpdateCoordinator):
         saved = await self.store.async_load() or {}
         self.house_energy = saved.get("house_energy", 0.0)
         self.last_energy = saved.get("counters", {})
-        while True:
-            delay = await self.collect()
-            await asyncio.sleep(delay)
+        if "house_energy" in saved:
+            self.last_energy["house_energy"] = round(self.house_energy, 4)
+        self.refresh_cache()
+        try:
+            while True:
+                delay = await self.collect()
+                await asyncio.sleep(delay)
+        finally:
+            if self.expiry is not None:
+                self.expiry.cancel()
+
+    def refresh_cache(self):
+        """Expire instantaneous readings after two missed five-minute cycles."""
+        if self.expiry is not None:
+            self.expiry.cancel()
+            self.expiry = None
+        now = datetime.now().astimezone()
+        for key in list(self.live_values):
+            if (now - self.sample_times[key]).total_seconds() >= 610:
+                del self.live_values[key]
+        self.async_set_updated_data({**self.last_energy, **self.live_values})
+        if self.live_values:
+            oldest = min(self.sample_times[key] for key in self.live_values)
+            delay = 610 - (now - oldest).total_seconds()
+            self.expiry = self.hass.loop.call_later(max(0.1, delay), self.refresh_cache)
 
     async def collect(self):
         # Search for one cycle on startup or after the clock drifts.
@@ -86,7 +110,7 @@ class MeterCoordinator(DataUpdateCoordinator):
             # Let a queued status reader claim the next slot during acquisition.
             await asyncio.sleep(0)
         self.previous_load = None
-        self.async_set_updated_data(dict(self.last_energy))
+        self.refresh_cache()
         return 60 if failures else 285
 
     async def publish(self, values):
@@ -111,9 +135,11 @@ class MeterCoordinator(DataUpdateCoordinator):
         else:
             self.previous_load = None
 
-        for key in ("grid_import_energy", "grid_export_energy", "generation_energy"):
-            if key in values:
-                self.last_energy[key] = values[key]
-        self.last_sample = now
-        self.async_set_updated_data({**self.last_energy, **values})
+        for key, value in values.items():
+            self.sample_times[key] = now
+            if key.endswith("_energy"):
+                self.last_energy[key] = value
+            else:
+                self.live_values[key] = value
+        self.refresh_cache()
         await self.store.async_save({"house_energy": self.house_energy, "counters": self.last_energy})
