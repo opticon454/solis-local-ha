@@ -30,6 +30,10 @@ class MeterCoordinator(DataUpdateCoordinator):
         self.last_energy = {}
         self.last_sample = None
 
+    async def _async_update_data(self):
+        """Return the latest serial sample when HA explicitly refreshes an entity."""
+        return self.data or {}
+
     async def run(self):
         saved = await self.store.async_load() or {}
         self.house_energy = saved.get("house_energy", 0.0)
