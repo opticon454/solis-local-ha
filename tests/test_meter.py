@@ -56,3 +56,14 @@ def test_followup_energy_frame():
     request = "01 04 0C CA 00 1B 93 6F\nuart receive data is:\n"
     values = read_measurements(request + frame)
     assert values == {"grid_import_energy": 5577.87, "grid_export_energy": 10271.68}
+
+def test_intact_frames_with_truncated_diagnostic_text():
+    request = "01 04 0C CA 00 1B 93 6F\nuart receive data is:\n"
+    tail = "AC 47 " + "00 " * 30 + "E5 E3"
+    values = read_measurements(request + ENERGY + "0F " + tail)
+    assert values["grid_import_energy"] == 5577.87
+
+    prior = "01 04 32 " + "00 " * 40 + "00 02 09 6E 01 E9 09 49 01 18 92 FC"
+    capture = prior + " above\nreceive MODBUS_3230_3249\nuart receive data is:\n" + POWER
+    assert read_measurements(capture)["grid_power"] == 1401
+    assert "grid_power" not in read_measurements(capture.replace("92 FC", "92 FD"))

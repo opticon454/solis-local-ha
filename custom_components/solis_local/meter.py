@@ -8,10 +8,11 @@ import re
 BLOCKS = {
     "3000_3024": (2999, 28),
     "3025_3049": (3024, 26),
+    "3230_3249": (3229, 25),
     "3250_3274": (3249, 26),
     "3275_3300": (3274, 27),
 }
-REPLY = re.compile(r"(?<!\S)(01 04\s+(?:[0-9A-Fa-f]{2}\s+)+)above")
+REPLY = re.compile(r"(?<!\S)(01 04(?:[ \t]+[0-9A-Fa-f]{2}){3,255})(?![0-9A-Za-z])")
 REQUEST = re.compile(r"(?m)^\s*(01 04(?: [0-9A-F]{2}){6})\s*\n\s*uart receive data is:\s*\Z")
 LABEL = re.compile(r"(?:send|receive) MODBUS_(\w+)")
 
@@ -54,6 +55,14 @@ def read_registers(text: str) -> dict[int, int]:
             if asked not in BLOCKS.values() or (block and block != asked):
                 continue
             block = asked
+        # Five words of the preceding block are repeated at the start of the
+        # meter block. This identifies a complete reply even if its label fell
+        # outside the HTTP window. Only use exact, independently checked words.
+        if (block is None and frame[2] == 52 and words.get(3249, 0) & 2
+                and not (label and label[0].startswith("receive "))):
+            prefix = b"".join(words[a].to_bytes(2, "big") for a in range(3249, 3254))
+            if frame[3:13] == prefix:
+                block = BLOCKS["3250_3274"]
         if block is None or frame[2] != block[1] * 2:
             continue
         for index in range(block[1]):
