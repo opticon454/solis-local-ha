@@ -175,7 +175,9 @@ async def async_setup_entry(
 ) -> None:
     coordinator: SolisCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        [SolisSensor(coordinator, description) for description in SENSOR_TYPES]
-        + [MeterSensor(coordinator, entry, description) for description in get_meter_descriptions()],
+        [SolisSensor(coordinator, description) for description in SENSOR_TYPES],
         update_before_add=True,
+    )
+    async_add_entities(
+        MeterSensor(coordinator, entry, description) for description in get_meter_descriptions()
     )
